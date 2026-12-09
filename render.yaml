@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: solomon-chat-frontend
+    runtime: node
+    plan: free
+    region: frankfurt
+    branch: main
+    buildCommand: npm ci && npm run build
+    startCommand: npm run start -- --hostname 0.0.0.0 --port $PORT
+    healthCheckPath: /
+    autoDeployTrigger: commit
+    envVars:
+      - key: NODE_VERSION
+        value: 22.16.0
+      - key: SOLOMON_CHAT_API_URL
+        value: https://solomon-chat-api.onrender.com

@@ -52,3 +52,7 @@ npm run lint
 npx tsc --noEmit
 npm run build
 ```
+
+## Deploy on Render
+
+The repository includes a `render.yaml` Blueprint for a free Render Node.js web service. Connect this repository to Render and create the Blueprint service. The service builds with `npm ci && npm run build`, starts with the Render-provided `PORT`, and proxies API requests to the deployed Solomon Chat backend.
