@@ -1,95 +1,242 @@
+﻿/* eslint-disable react-hooks/set-state-in-effect */
 "use client";
 
-import { FormEvent, KeyboardEvent, useState } from "react";
+import { FormEvent, KeyboardEvent, useEffect, useState } from "react";
+import {
+  AuthResponse, ChatMessage, Conversation, createConversation, deleteConversation,
+  getConversations, getMessages, signIn, signUp, streamMessage,
+} from "@/lib/api";
 
-type Message = { id: number; role: "user" | "assistant"; content: string };
-
-const starterPrompts = [
-  { icon: "✦", title: "Learn something", prompt: "Explain a difficult topic in simple words." },
-  { icon: "⌘", title: "Write code", prompt: "Help me understand and write Python code." },
-  { icon: "▤", title: "Plan a project", prompt: "Help me plan my next software project." },
-];
+type StoredSession = { token: string; email: string };
 
 export default function Home() {
-  const [messages, setMessages] = useState<Message[]>([]);
+  const [session, setSession] = useState<StoredSession | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [authMode, setAuthMode] = useState<"login" | "register">("login");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState("");
+  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [activeConversation, setActiveConversation] = useState<string | null>(null);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState("");
-  const [nextId, setNextId] = useState(1);
+  const [loadingHistory, setLoadingHistory] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [chatError, setChatError] = useState("");
 
-  function sendMessage(event?: FormEvent) {
-    event?.preventDefault();
-    const content = draft.trim();
-    if (!content) return;
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("solomon-chat-session");
+      if (saved) setSession(JSON.parse(saved) as StoredSession);
+    } catch {
+      localStorage.removeItem("solomon-chat-session");
+    } finally {
+      setAuthReady(true);
+    }
+  }, []);
 
-    setMessages((current) => [
-      ...current,
-      { id: nextId, role: "user", content },
-      {
-        id: nextId + 1,
-        role: "assistant",
-        content:
-          "Your message is visible in the frontend preview. The next step is connecting this chat to the Solomon Chat API so it can generate real AI responses.",
-      },
-    ]);
-    setNextId((current) => current + 2);
-    setDraft("");
-  }
+  useEffect(() => {
+    if (!session) return;
+    let cancelled = false;
+    setLoadingHistory(true);
+    getConversations(session.token)
+      .then((items) => { if (!cancelled) setConversations(items); })
+      .catch((error: Error) => {
+        if (!cancelled) {
+          setChatError(error.message);
+          if (error.message.toLowerCase().includes("token") || error.message.includes("401")) {
+            localStorage.removeItem("solomon-chat-session");
+            setSession(null);
+          }
+        }
+      })
+      .finally(() => { if (!cancelled) setLoadingHistory(false); });
+    return () => { cancelled = true; };
+  }, [session]);
 
-  function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (event.key === "Enter" && !event.shiftKey) {
-      event.preventDefault();
-      sendMessage();
+  useEffect(() => {
+    if (!session || !activeConversation) {
+      setMessages([]);
+      return;
+    }
+    let cancelled = false;
+    setLoadingHistory(true);
+    getMessages(session.token, activeConversation)
+      .then((items) => { if (!cancelled) setMessages(items); })
+      .catch((error: Error) => { if (!cancelled) setChatError(error.message); })
+      .finally(() => { if (!cancelled) setLoadingHistory(false); });
+    return () => { cancelled = true; };
+  }, [session, activeConversation]);
+
+  async function handleAuth(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setAuthError("");
+    setAuthBusy(true);
+    try {
+      const result: AuthResponse = authMode === "login"
+        ? await signIn(email.trim(), password)
+        : await signUp(email.trim(), password);
+      const nextSession = { token: result.access_token, email: result.user.email };
+      localStorage.setItem("solomon-chat-session", JSON.stringify(nextSession));
+      setSession(nextSession);
+      setPassword("");
+      setActiveConversation(null);
+      setMessages([]);
+      setChatError("");
+    } catch (error) {
+      setAuthError(error instanceof Error ? error.message : "Could not sign in.");
+    } finally {
+      setAuthBusy(false);
     }
   }
 
-  function startNewChat() {
+  function logout() {
+    localStorage.removeItem("solomon-chat-session");
+    setSession(null);
+    setConversations([]);
+    setActiveConversation(null);
     setMessages([]);
     setDraft("");
+    setChatError("");
   }
+
+  function newChat() {
+    setActiveConversation(null);
+    setMessages([]);
+    setDraft("");
+    setChatError("");
+  }
+
+  async function removeConversation(id: string) {
+    if (!session) return;
+    try {
+      await deleteConversation(session.token, id);
+      setConversations((items) => items.filter((item) => item.id !== id));
+      if (activeConversation === id) newChat();
+    } catch (error) {
+      setChatError(error instanceof Error ? error.message : "Could not delete conversation.");
+    }
+  }
+
+  async function sendMessage(event?: FormEvent<HTMLFormElement>) {
+    event?.preventDefault();
+    const content = draft.trim();
+    if (!content || !session || sending) return;
+    setDraft("");
+    setChatError("");
+    setSending(true);
+
+    const userId = "local-user-" + Date.now();
+    const assistantId = "local-assistant-" + Date.now();
+    setMessages((items) => [...items,
+      { id: userId, role: "user", content, created_at: new Date().toISOString() },
+      { id: assistantId, role: "assistant", content: "", created_at: new Date().toISOString() },
+    ]);
+
+    try {
+      let conversationId = activeConversation;
+      if (!conversationId) {
+        const title = content.length > 48 ? content.slice(0, 45) + "..." : content;
+        const created = await createConversation(session.token, title || "New conversation");
+        conversationId = created.id;
+        setActiveConversation(created.id);
+        setConversations((items) => [created, ...items]);
+      }
+      await streamMessage(session.token, conversationId, content, (delta) => {
+        setMessages((items) => items.map((item) =>
+          item.id === assistantId ? { ...item, content: item.content + delta } : item
+        ));
+      });
+      const savedMessages = await getMessages(session.token, conversationId);
+      setMessages(savedMessages);
+      setConversations(await getConversations(session.token));
+    } catch (error) {
+      setChatError(error instanceof Error ? error.message : "The message could not be sent.");
+      setMessages((items) => items.filter((item) => item.id !== assistantId || item.content.length > 0));
+    } finally {
+      setSending(false);
+    }
+  }
+
+  function handleComposerKey(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      void sendMessage();
+    }
+  }
+
+  if (!authReady) return <div className="auth-loading">Loading Solomon Chat...</div>;
+
+  if (!session) {
+    return (
+      <main className="auth-screen">
+        <form className="auth-card" onSubmit={handleAuth}>
+          <div className="brand-mark auth-mark">S</div>
+          <p className="eyebrow">YOUR AI WORKSPACE</p>
+          <h1>{authMode === "login" ? "Welcome back" : "Create your account"}</h1>
+          <p className="auth-description">Sign in to continue to Solomon Chat.</p>
+          <label htmlFor="email">Email address</label>
+          <input id="email" type="email" autoComplete="email" required value={email}
+            onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" />
+          <label htmlFor="password">Password</label>
+          <input id="password" type="password"
+            autoComplete={authMode === "login" ? "current-password" : "new-password"}
+            minLength={authMode === "login" ? 1 : 10} required value={password}
+            onChange={(event) => setPassword(event.target.value)} placeholder="Enter your password" />
+          {authError && <p className="error-message" role="alert">{authError}</p>}
+          <button className="auth-submit" type="submit" disabled={authBusy}>
+            {authBusy ? "Please wait..." : authMode === "login" ? "Sign in" : "Create account"}
+          </button>
+          <p className="auth-switch">
+            {authMode === "login" ? "New to Solomon Chat?" : "Already have an account?"}{" "}
+            <button type="button" onClick={() => {
+              setAuthMode(authMode === "login" ? "register" : "login");
+              setAuthError("");
+            }}>{authMode === "login" ? "Create account" : "Sign in"}</button>
+          </p>
+          <p className="auth-footnote">Your account connects securely to the Solomon Chat API.</p>
+        </form>
+      </main>
+    );
+  }
+
+  const activeTitle = conversations.find((item) => item.id === activeConversation)?.title;
 
   return (
     <main className="app-shell">
       <aside className="sidebar">
-        <div className="brand-row">
-          <div className="brand-mark">S</div>
-          <span className="brand-name">Solomon Chat</span>
-          <button className="icon-button sidebar-toggle" aria-label="Close sidebar">☰</button>
-        </div>
-
-        <button className="new-chat-button" onClick={startNewChat}>
-          <span className="plus-icon">＋</span>
-          <span>New chat</span>
-          <kbd>⌘ K</kbd>
+        <div className="brand-row"><div className="brand-mark">S</div><span className="brand-name">Solomon Chat</span></div>
+        <button className="new-chat-button" onClick={newChat}>
+          <span className="plus-icon">+</span><span>New chat</span><kbd>Ctrl K</kbd>
         </button>
-
         <div className="sidebar-section">
           <p className="section-label">YOUR SPACE</p>
-          <button className="nav-item active"><span>◷</span> Chats</button>
-          <button className="nav-item"><span>⌕</span> Search chats</button>
+          <button className="nav-item active"><span>#</span> Chats</button>
         </div>
-
         <div className="history-section">
-          <p className="section-label">RECENT</p>
-          {messages.length > 0 ? (
-            <button className="history-item" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}>
-              {messages.find((message) => message.role === "user")?.content ?? "New conversation"}
-            </button>
-          ) : (
-            <p className="empty-history">Your conversations will appear here.</p>
-          )}
+          <p className="section-label">RECENT CHATS</p>
+          {loadingHistory && conversations.length === 0
+            ? <p className="empty-history">Loading conversations...</p>
+            : conversations.length === 0
+              ? <p className="empty-history">Your conversations will appear here.</p>
+              : conversations.map((conversation) => (
+                <div className={"history-row " + (activeConversation === conversation.id ? "selected" : "")} key={conversation.id}>
+                  <button className="history-item" onClick={() => setActiveConversation(conversation.id)}
+                    title={conversation.title}>{conversation.title}</button>
+                  <button className="delete-chat" onClick={() => void removeConversation(conversation.id)}
+                    aria-label={"Delete " + conversation.title} title="Delete conversation">Ã—</button>
+                </div>
+              ))}
         </div>
-
         <div className="sidebar-bottom">
-          <div className="plan-note">
-            <span className="plan-icon">✧</span>
-            <div>
-              <strong>Solomon Chat</strong>
-              <span>Personal AI workspace</span>
-            </div>
+          <div className="plan-note"><span className="plan-icon">S</span>
+            <div><strong>Solomon Chat</strong><span>Connected to your account</span></div>
           </div>
           <div className="profile-row">
             <div className="avatar">S</div>
-            <div className="profile-copy"><strong>Solomon</strong><span>Personal account</span></div>
-            <button className="icon-button" aria-label="Account menu">•••</button>
+            <div className="profile-copy"><strong>My account</strong><span>{session.email}</span></div>
+            <button className="icon-button" onClick={logout} title="Sign out" aria-label="Sign out">â†ª</button>
           </div>
         </div>
       </aside>
@@ -97,24 +244,26 @@ export default function Home() {
       <section className="chat-area">
         <header className="topbar">
           <div className="mobile-brand"><div className="brand-mark small">S</div><strong>Solomon Chat</strong></div>
-          <div className="model-selector">Solomon AI <span className="preview-pill">PREVIEW</span><span className="chevron">⌄</span></div>
-          <button className="share-button" type="button" title="Share is coming soon">↗ <span>Share</span></button>
+          <div className="model-selector">Solomon AI <span className="preview-pill">BACKEND CONNECTED</span></div>
+          <button className="share-button" type="button" onClick={logout}>Sign out</button>
         </header>
-
         <div className="conversation-scroll">
           {messages.length === 0 ? (
             <div className="welcome">
-              <div className="welcome-symbol">✳</div>
+              <div className="welcome-symbol">S</div>
               <p className="eyebrow">YOUR AI WORKSPACE</p>
-              <h1>What can I help<br className="desktop-break" /> you with today?</h1>
+              <h1>{activeTitle || <>What can I help<br className="desktop-break" /> you with today?</>}</h1>
               <p className="welcome-description">Think, learn, and build with Solomon Chat.</p>
-
               <div className="prompt-grid">
-                {starterPrompts.map((item) => (
+                {[
+                  { icon: "01", title: "Learn something", prompt: "Explain a difficult topic in simple words." },
+                  { icon: "02", title: "Write code", prompt: "Help me understand and write Python code." },
+                  { icon: "03", title: "Plan a project", prompt: "Help me plan my next software project." },
+                ].map((item) => (
                   <button className="prompt-card" key={item.title} onClick={() => setDraft(item.prompt)}>
                     <span className="prompt-icon">{item.icon}</span>
                     <span><strong>{item.title}</strong><small>{item.prompt}</small></span>
-                    <span className="prompt-arrow">↗</span>
+                    <span className="prompt-arrow">â†’</span>
                   </button>
                 ))}
               </div>
@@ -122,42 +271,35 @@ export default function Home() {
           ) : (
             <div className="message-list">
               {messages.map((message) => (
-                <article className={`message-row ${message.role}`} key={message.id}>
-                  <div className={message.role === "assistant" ? "message-avatar assistant-avatar" : "message-avatar user-avatar"}>
-                    {message.role === "assistant" ? "✳" : "S"}
+                <article className={"message-row " + message.role} key={message.id}>
+                  <div className={"message-avatar " + (message.role === "assistant" ? "assistant-avatar" : "user-avatar")}>
+                    {message.role === "assistant" ? "S" : "You"}
                   </div>
                   <div className="message-content">
                     <div className="message-author">{message.role === "assistant" ? "Solomon AI" : "You"}</div>
-                    <p>{message.content}</p>
+                    <p>{message.content || (sending ? "Thinking..." : "")}</p>
                   </div>
                 </article>
               ))}
             </div>
           )}
         </div>
-
+        {chatError && <p className="chat-error" role="alert">{chatError}</p>}
         <div className="composer-wrap">
           <form className="composer" onSubmit={sendMessage}>
-            <textarea
-              value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-              onKeyDown={handleKeyDown}
-              placeholder="Message Solomon Chat..."
-              rows={1}
-              aria-label="Message Solomon Chat"
-            />
+            <textarea value={draft} onChange={(event) => setDraft(event.target.value)}
+              onKeyDown={handleComposerKey} placeholder="Message Solomon Chat..." rows={1}
+              aria-label="Message Solomon Chat" disabled={sending} />
             <div className="composer-toolbar">
-              <div className="composer-tools">
-                <button type="button" className="tool-button" title="Attachments are coming soon">＋</button>
-                <span className="tool-hint">Tools coming soon</span>
-              </div>
+              <div className="composer-tools"><span className="tool-hint">{sending ? "Solomon AI is responding..." : "Connected to Solomon Chat API"}</span></div>
               <div className="send-area">
-                <span className="keyboard-hint">Enter to send · Shift + Enter for new line</span>
-                <button className="send-button" type="submit" disabled={!draft.trim()} aria-label="Send message">↑</button>
+                <span className="keyboard-hint">Enter to send Â· Shift + Enter for new line</span>
+                <button className="send-button" type="submit" disabled={!draft.trim() || sending}
+                  aria-label="Send message">{sending ? "â€¦" : "â†‘"}</button>
               </div>
             </div>
           </form>
-          <p className="disclaimer">Preview mode · AI responses will work after API connection.</p>
+          <p className="disclaimer">AI responses use the configured backend provider. Demo mode may be enabled.</p>
         </div>
       </section>
     </main>

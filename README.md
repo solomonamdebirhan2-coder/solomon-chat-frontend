@@ -1,36 +1,54 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Solomon Chat — Web Frontend
 
-## Getting Started
+A Next.js frontend for the Solomon Chat API.
 
-First, run the development server:
+## Requirements
 
-```bash
+- Node.js 20.9 or newer
+- npm
+- Access to the deployed Solomon Chat API
+
+## Run locally
+
+```powershell
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open http://localhost:3000.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+The frontend uses a same-origin Next.js API proxy at `/api/backend/*`. By default, it forwards requests to:
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+`https://solomon-chat-api.onrender.com`
 
-## Learn More
+To use another backend, create a local `.env.local` file:
 
-To learn more about Next.js, take a look at the following resources:
+```env
+SOLOMON_CHAT_API_URL=https://your-api-host.example
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Restart the development server after changing environment variables. Do not commit `.env.local` or secrets.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Current features
 
-## Deploy on Vercel
+- Account registration and sign in
+- Session persistence in the browser
+- Conversation list and deletion
+- Conversation history
+- Server-sent streaming responses
+- Responsive dark chat interface
+- Same-origin API proxy to avoid browser CORS configuration
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Backend
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+The API is maintained separately in [back-end-ai](https://github.com/solomonamdebirhan2-coder/back-end-ai).
+
+The deployed backend currently uses its configured provider. If it is set to `mock`, responses are demo responses rather than a live commercial AI model.
+
+## Quality checks
+
+```powershell
+npm run lint
+npx tsc --noEmit
+npm run build
+```
