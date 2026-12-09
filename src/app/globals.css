@@ -138,3 +138,17 @@ button { cursor: pointer; }
 .delete-chat { flex: 0 0 auto; padding: 5px 8px; color: #777d88; background: transparent; border: 0; border-radius: 6px; opacity: 0; }
 .history-row:hover .delete-chat, .history-row.selected .delete-chat { opacity: 1; }
 .delete-chat:hover { color: #ff9b9b; background: #ff77771a; }
+
+
+/* Google and Microsoft sign-in */
+.social-auth-buttons { display: grid; gap: 10px; }
+.social-auth-button { display: flex; align-items: center; justify-content: center; gap: 11px; width: 100%; padding: 11px 13px; color: #ececf1; background: #111318; border: 1px solid #ffffff20; border-radius: 9px; font-size: 12px; font-weight: 600; transition: background .2s,border-color .2s; }
+.social-auth-button:hover { background: #20222a; border-color: #a995e680; }
+.google-mark { display: grid; place-items: center; width: 19px; height: 19px; color: #4285f4; background: #fff; border-radius: 50%; font-size: 14px; font-weight: 800; }
+.microsoft-mark { display: grid; grid-template-columns: 8px 8px; grid-template-rows: 8px 8px; gap: 2px; width: 18px; height: 18px; }
+.microsoft-mark i:nth-child(1) { background: #f25022; }
+.microsoft-mark i:nth-child(2) { background: #7fba00; }
+.microsoft-mark i:nth-child(3) { background: #00a4ef; }
+.microsoft-mark i:nth-child(4) { background: #ffb900; }
+.auth-divider { display: flex; align-items: center; gap: 12px; margin: 20px 0 5px; color: #747b87; font-size: 8px; font-weight: 700; letter-spacing: 1px; }
+.auth-divider::before, .auth-divider::after { content: ""; flex: 1; height: 1px; background: var(--line); }

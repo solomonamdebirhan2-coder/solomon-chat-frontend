@@ -14,6 +14,8 @@ export type ChatMessage = {
 };
 
 const API_ROOT = "/api/backend";
+const AUTH_ORIGIN =
+  process.env.NEXT_PUBLIC_AUTH_ORIGIN ?? "https://solomon-chat-api.onrender.com";
 
 async function request<T>(
   path: string,
@@ -45,6 +47,17 @@ async function request<T>(
 
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
+}
+
+export function startOAuth(provider: "google" | "microsoft") {
+  window.open(`${AUTH_ORIGIN}/v1/auth/${provider}`, "_self");
+}
+
+export function exchangeOAuthCode(code: string) {
+  return request<AuthResponse>("/v1/auth/oauth/exchange", undefined, {
+    method: "POST",
+    body: JSON.stringify({ code }),
+  });
 }
 
 export function signIn(email: string, password: string) {

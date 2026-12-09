@@ -1,10 +1,11 @@
-﻿/* eslint-disable react-hooks/set-state-in-effect */
+/* eslint-disable react-hooks/set-state-in-effect */
 "use client";
 
 import { FormEvent, KeyboardEvent, useEffect, useState } from "react";
 import {
   AuthResponse, ChatMessage, Conversation, createConversation, deleteConversation,
   getConversations, getMessages, signIn, signUp, streamMessage,
+  exchangeOAuthCode, startOAuth,
 } from "@/lib/api";
 
 type StoredSession = { token: string; email: string };
@@ -26,14 +27,41 @@ export default function Home() {
   const [chatError, setChatError] = useState("");
 
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem("solomon-chat-session");
-      if (saved) setSession(JSON.parse(saved) as StoredSession);
-    } catch {
-      localStorage.removeItem("solomon-chat-session");
-    } finally {
-      setAuthReady(true);
+    let cancelled = false;
+    const params = new URLSearchParams(window.location.search);
+    const oauthCode = params.get("oauth_code");
+    const oauthError = params.get("oauth_error");
+    if (oauthCode || oauthError) {
+      window.history.replaceState({}, "", window.location.pathname);
     }
+
+    async function restoreSession() {
+      try {
+        if (oauthCode) {
+          const result = await exchangeOAuthCode(oauthCode);
+          const nextSession = { token: result.access_token, email: result.user.email };
+          localStorage.setItem("solomon-chat-session", JSON.stringify(nextSession));
+          if (!cancelled) {
+            setSession(nextSession);
+            setAuthError("");
+          }
+        } else {
+          const saved = localStorage.getItem("solomon-chat-session");
+          if (saved && !cancelled) setSession(JSON.parse(saved) as StoredSession);
+          if (oauthError && !cancelled) setAuthError(oauthError);
+        }
+      } catch (error) {
+        localStorage.removeItem("solomon-chat-session");
+        if (!cancelled) {
+          setAuthError(error instanceof Error ? error.message : "Social sign-in failed.");
+        }
+      } finally {
+        if (!cancelled) setAuthReady(true);
+      }
+    }
+
+    void restoreSession();
+    return () => { cancelled = true; };
   }, []);
 
   useEffect(() => {
@@ -176,6 +204,17 @@ export default function Home() {
           <p className="eyebrow">YOUR AI WORKSPACE</p>
           <h1>{authMode === "login" ? "Welcome back" : "Create your account"}</h1>
           <p className="auth-description">Sign in to continue to Solomon Chat.</p>
+          <div className="social-auth-buttons">
+            <button type="button" className="social-auth-button" onClick={() => startOAuth("google")}>
+              <span className="google-mark" aria-hidden="true">G</span>
+              Continue with Google
+            </button>
+            <button type="button" className="social-auth-button" onClick={() => startOAuth("microsoft")}>
+              <span className="microsoft-mark" aria-hidden="true"><i /><i /><i /><i /></span>
+              Continue with Microsoft
+            </button>
+          </div>
+          <div className="auth-divider"><span>OR USE EMAIL AND PASSWORD</span></div>
           <label htmlFor="email">Email address</label>
           <input id="email" type="email" autoComplete="email" required value={email}
             onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" />

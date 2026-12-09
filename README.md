@@ -56,3 +56,15 @@ npm run build
 ## Deploy on Render
 
 The repository includes a `render.yaml` Blueprint for a free Render Node.js web service. Connect this repository to Render and create the Blueprint service. The service builds with `npm ci && npm run build`, starts with the Render-provided `PORT`, and proxies API requests to the deployed Solomon Chat backend.
+
+## Sign-in options
+
+The login screen supports email and password, Google, and Microsoft. Social sign-in starts at the backend OAuth endpoints and returns a short-lived, one-use code to the frontend; the frontend exchanges that code for the normal Solomon Chat session token.
+
+Set this public frontend variable if the API host changes:
+
+```env
+NEXT_PUBLIC_AUTH_ORIGIN=https://solomon-chat-api.onrender.com
+```
+
+Google and Microsoft app credentials belong only in the backend Render environment settings. Register the callback URLs shown in the backend README. Do not put client secrets in this frontend project.
