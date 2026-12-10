@@ -1,6 +1,7 @@
 /* eslint-disable react-hooks/set-state-in-effect */
 "use client";
 
+import Link from "next/link";
 import { FormEvent, KeyboardEvent, useEffect, useState } from "react";
 import {
   AuthResponse, ChatMessage, Conversation, createConversation, deleteConversation,
@@ -235,6 +236,7 @@ export default function Home() {
             }}>{authMode === "login" ? "Create account" : "Sign in"}</button>
           </p>
           <p className="auth-footnote">Your account connects securely to the Solomon Chat API.</p>
+          <Link className="auth-portfolio-link" href="/about">Explore the project and portfolio -&gt;</Link>
         </form>
       </main>
     );
@@ -249,6 +251,7 @@ export default function Home() {
         <button className="new-chat-button" onClick={newChat}>
           <span className="plus-icon">+</span><span>New chat</span><kbd>Ctrl K</kbd>
         </button>
+        <a className="nav-item about-nav-link" href="/about"><span>i</span> About this project</a>
         <div className="sidebar-section">
           <p className="section-label">YOUR SPACE</p>
           <button className="nav-item active"><span>#</span> Chats</button>
@@ -284,6 +287,7 @@ export default function Home() {
         <header className="topbar">
           <div className="mobile-brand"><div className="brand-mark small">S</div><strong>Solomon Chat</strong></div>
           <div className="model-selector">Solomon AI <span className="preview-pill">BACKEND CONNECTED</span></div>
+          <a className="topbar-about-link" href="/about">About</a>
           <button className="share-button" type="button" onClick={logout}>Sign out</button>
         </header>
         <div className="conversation-scroll">
