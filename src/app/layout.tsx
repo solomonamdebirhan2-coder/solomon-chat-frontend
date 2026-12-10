@@ -6,8 +6,8 @@ const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "Solomon Chat",
-  description: "Think, learn, and build with Solomon Chat.",
+  title: "Solomon Chat | AI Chat Platform",
+  description: "A full-stack AI chat platform with secure accounts, persistent conversations, streaming responses, and interchangeable AI providers.",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
