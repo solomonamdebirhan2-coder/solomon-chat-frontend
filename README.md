@@ -1,102 +1,115 @@
-﻿# Solomon Chat — Web Application
+# Solomon Chat — Web Application
 
-A modern, web-first AI chat application built with **Next.js, TypeScript, and FastAPI**. Solomon Chat provides account access, persistent conversations, chat history, and streamed AI responses through a clean, responsive interface.
+[![Frontend CI](https://github.com/solomonamdebirhan2-coder/solomon-chat-frontend/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/solomonamdebirhan2-coder/solomon-chat-frontend/actions/workflows/ci.yml)
+[![Live application](https://img.shields.io/badge/demo-live%20on%20Render-46a56b)](https://solomon-chat-frontend.onrender.com)
+[![Backend API](https://img.shields.io/badge/API-FastAPI-009688)](https://solomon-chat-api.onrender.com/health)
 
-> **Project status:** The frontend and API are maintained in separate repositories. AI provider availability depends on the backend configuration. Google and Microsoft sign-in require provider credentials to be configured on the API service before they can be used in production.
+A modern, web-first AI chat application built with **Next.js, React, and TypeScript**, backed by a layered **FastAPI** service. Solomon Chat demonstrates account access, persistent conversations, chat history, and streamed assistant responses through a responsive interface.
 
-## Product overview
+> **Project status:** This is a deployed portfolio MVP. AI provider availability depends on backend configuration and provider quotas. Google and Microsoft sign-in flows require production OAuth credentials before they can be used by end users.
 
-Solomon Chat is designed as a practical, extensible AI chat platform. The frontend communicates with the backend through a same-origin Next.js API proxy, keeping browser requests simple and avoiding direct browser-to-API CORS configuration.
+## Live project
 
-### Features
+| Resource | Link |
+|---|---|
+| Web application | https://solomon-chat-frontend.onrender.com |
+| Backend health | https://solomon-chat-api.onrender.com/health |
+| Backend readiness | https://solomon-chat-api.onrender.com/ready |
+| Backend case study | [PORTFOLIO_CASE_STUDY.md](https://github.com/solomonamdebirhan2-coder/back-end-ai/blob/feature/practice/docs/PORTFOLIO_CASE_STUDY.md) |
+| Frontend source | https://github.com/solomonamdebirhan2-coder/solomon-chat-frontend |
+| Backend source | https://github.com/solomonamdebirhan2-coder/back-end-ai |
 
-- Email and password registration and sign-in
-- Google and Microsoft sign-in UI and OAuth code-exchange flow (requires backend provider setup)
-- Persistent browser session
-- Create, view, and delete conversations
-- Load conversation message history
-- Stream assistant responses using Server-Sent Events (SSE)
-- Responsive dark interface for desktop and mobile
-- Same-origin API proxy with configurable backend URL
+## Product capabilities
+
+- Email and password registration and sign-in.
+- Google and Microsoft sign-in UI and OAuth code-exchange flow (backend provider setup required).
+- Persistent browser session.
+- Create, view, and delete conversations.
+- Load conversation message history.
+- Stream assistant responses using Server-Sent Events (SSE).
+- Responsive interface for desktop and mobile.
+- Same-origin API proxy between the browser and backend.
+
+## Architecture at a glance
+
+```text
+Browser
+  │
+  ▼
+Next.js App (React + TypeScript)
+  │
+  ▼
+Next.js API Proxy
+  │
+  ▼
+FastAPI Backend
+  ├── Authentication and API routes
+  ├── Application services
+  ├── AI provider interface
+  │     ├── Mock adapter
+  │     ├── Google Gemini adapter
+  │     ├── Anthropic adapter
+  │     └── OpenAI adapter
+  └── Repositories → SQLAlchemy → PostgreSQL
+```
+
+The frontend communicates through a same-origin Next.js API proxy. The backend owns authentication, authorization, validation, AI-provider calls, usage safeguards, and data access.
 
 ## Technology stack
 
 | Area | Technology |
 |---|---|
-| Framework | Next.js App Router |
-| Language | TypeScript |
-| Styling | CSS / Tailwind tooling |
-| API communication | Fetch API and Next.js route handler proxy |
-| Authentication | Backend-issued bearer token; browser session storage |
-| Hosting | Render Web Service |
-
-## Repositories and deployment
-
-- **Frontend:** [solomon-chat-frontend](https://github.com/solomonamdebirhan2-coder/solomon-chat-frontend)
-- **Backend API:** [back-end-ai](https://github.com/solomonamdebirhan2-coder/back-end-ai)
-- **Live frontend:** https://solomon-chat-frontend.onrender.com
-- **Backend API:** https://solomon-chat-api.onrender.com
-
-The frontend proxy forwards `/api/backend/*` requests to the backend service. The backend URL can be changed with `SOLOMON_CHAT_API_URL`.
-
-## Requirements
-
-- Node.js 20.9 or newer (Node.js 22 is recommended)
-- npm
-- A running Solomon Chat API, locally or remotely
+| Frontend | Next.js App Router, React, TypeScript |
+| Styling | CSS and Tailwind tooling |
+| Backend | Python, FastAPI, Pydantic |
+| Database | PostgreSQL, SQLAlchemy, Alembic |
+| Authentication | Backend-issued bearer token, Argon2, JWT, OpenID Connect |
+| AI integration | Provider interface and vendor adapters |
+| Quality | pytest, ESLint, TypeScript, GitHub Actions |
+| Deployment | Render |
 
 ## Run locally
 
+### Requirements
+
+- Node.js 20.9 or newer (Node.js 22 recommended)
+- npm
+- A running Solomon Chat API, locally or remotely
+
+### Setup
+
 ```powershell
-# Clone the repository
 git clone https://github.com/solomonamdebirhan2-coder/solomon-chat-frontend.git
 cd solomon-chat-frontend
-
-# Install dependencies
 npm ci
-
-# Start the development server
 npm run dev
 ```
 
 Open http://localhost:3000.
 
-Create `.env.local` in the project root when you need to use a different API host:
+Create `.env.local` in the project root when using a different API host:
 
 ```env
 SOLOMON_CHAT_API_URL=http://127.0.0.1:8000
 NEXT_PUBLIC_AUTH_ORIGIN=http://127.0.0.1:8000
 ```
 
-Restart the development server after changing environment variables. Do not commit `.env.local` or place private credentials in `NEXT_PUBLIC_*` variables.
-
-## Authentication configuration
-
-Email/password authentication is handled by the backend. Google and Microsoft authentication use the backend OAuth endpoints and a short-lived, one-time authorization code exchanged by the frontend for the normal application session.
-
-Set the public API origin when deploying the frontend:
-
-```env
-NEXT_PUBLIC_AUTH_ORIGIN=https://solomon-chat-api.onrender.com
-```
-
-Google and Microsoft client IDs and client secrets must be configured on the **backend only**. Follow the backend README for provider-console setup and exact callback URLs. Never put OAuth client secrets in this repository or in browser-visible environment variables.
-
-## API proxy
-
-The Next.js route handler at `src/app/api/backend/[...path]/route.ts` forwards supported methods and request data to the configured backend. The browser uses relative `/api/backend/...` paths, so the backend host is not exposed in each client request.
+Restart the development server after changing environment variables. Never commit `.env.local` or place private credentials in `NEXT_PUBLIC_*` variables.
 
 ## Quality checks
 
-Run these commands before submitting changes:
+Run all checks before submitting changes:
 
 ```powershell
+npm ci
 npm run lint
 npx tsc --noEmit
 npm run build
 ```
 
-## Deployment on Render
+GitHub Actions runs these checks on pushes and pull requests to `main`.
+
+## Deployment
 
 The repository includes a Render Blueprint (`render.yaml`). The web service uses:
 
@@ -105,19 +118,29 @@ The repository includes a Render Blueprint (`render.yaml`). The web service uses
 - `SOLOMON_CHAT_API_URL`: backend service URL
 - `NEXT_PUBLIC_AUTH_ORIGIN`: public backend URL used to begin social sign-in
 
-Connect the GitHub repository to Render and create or update the service from the Blueprint. Render can automatically deploy new commits from the configured branch.
+Render can automatically deploy new commits from the configured branch.
 
-## Security notes
+## Authentication and security
 
-- Never commit API keys, OAuth client secrets, passwords, access tokens, or `.env.local`.
-- Keep provider secrets in the backend hosting environment only.
-- Treat browser storage as accessible to scripts running in the browser; do not store provider secrets there.
-- Use HTTPS for deployed frontend and API services.
-- The backend remains responsible for authentication, authorization, validation, quotas, and data ownership.
+- Email/password authentication is handled by the backend.
+- Google and Microsoft use backend OAuth endpoints and a short-lived, one-time authorization code exchanged for the normal application session.
+- Google and Microsoft client IDs and client secrets belong on the backend only.
+- Never commit API keys, OAuth secrets, passwords, access tokens, or `.env.local`.
+- Browser storage is accessible to scripts running in the browser; do not store provider secrets there.
+- The backend remains responsible for authorization, validation, quotas, and data ownership.
+
+## Known limitations
+
+- AI responses depend on the active provider, configured credentials, and available quota. A provider rate limit can temporarily prevent real model responses even when the application itself is online.
+- The mock adapter is a development/demo fallback; it is not a real language model.
+- Social sign-in is not production-ready until valid Google and Microsoft credentials and callback settings are configured on the backend.
+- This MVP is not intended for confidential or high-risk organizational data.
+
+See the [backend portfolio case study](https://github.com/solomonamdebirhan2-coder/back-end-ai/blob/feature/practice/docs/PORTFOLIO_CASE_STUDY.md) for architecture, verification evidence, current limitations, and future direction.
 
 ## Project direction
 
-Planned areas include richer conversation management, improved accessibility, voice and image experiences, and broader Amharic/English evaluation. Features should be considered complete only after implementation and testing in the deployed application.
+Future work may include improved accessibility, stronger session protections, expanded English/Amharic evaluation, and voice/image experiences. An organization-assistant phase would require separate requirements for organizations, membership, roles, permissions, knowledge sources, auditability, and data isolation. These are not claimed as completed features.
 
 ## License
 
