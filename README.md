@@ -18,6 +18,7 @@ A modern, web-first AI chat application built with **Next.js, React, and TypeScr
 | Backend case study | [PORTFOLIO_CASE_STUDY.md](https://github.com/solomonamdebirhan2-coder/back-end-ai/blob/feature/practice/docs/PORTFOLIO_CASE_STUDY.md) |
 | Frontend source | https://github.com/solomonamdebirhan2-coder/solomon-chat-frontend |
 | Backend source | https://github.com/solomonamdebirhan2-coder/back-end-ai |
+| Developer profile | https://github.com/solomonamdebirhan2-coder |
 
 ## Product capabilities
 
@@ -141,6 +142,10 @@ See the [backend portfolio case study](https://github.com/solomonamdebirhan2-cod
 ## Project direction
 
 Future work may include improved accessibility, stronger session protections, expanded English/Amharic evaluation, and voice/image experiences. An organization-assistant phase would require separate requirements for organizations, membership, roles, permissions, knowledge sources, auditability, and data isolation. These are not claimed as completed features.
+
+## Maintainer profile
+
+The [GitHub profile README template](GITHUB_PROFILE_README_TEMPLATE.md) is prepared as a starting point for the special profile repository named `solomonamdebirhan2-coder`.
 
 ## License
 
