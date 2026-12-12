@@ -16,3 +16,7 @@ services:
         value: https://solomon-chat-api.onrender.com
       - key: NEXT_PUBLIC_AUTH_ORIGIN
         value: https://solomon-chat-api.onrender.com
+      # Same value as TRUSTED_PROXY_SECRET on the API service (32+ characters).
+      # Lets the API throttle logins per visitor instead of per proxy.
+      - key: PROXY_SHARED_SECRET
+        sync: false
