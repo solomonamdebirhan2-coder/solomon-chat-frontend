@@ -3,6 +3,22 @@ import { NextRequest } from "next/server";
 const API_BASE_URL =
   process.env.SOLOMON_CHAT_API_URL ?? "https://solomon-chat-api.onrender.com";
 
+// Optional. When set (and the API has the same TRUSTED_PROXY_SECRET), we tell the API
+// the real browser IP so its login rate limit is per user instead of per proxy.
+const PROXY_SHARED_SECRET = process.env.PROXY_SHARED_SECRET;
+
+/**
+ * The visitor's IP as reported by Render's edge. Cloudflare overwrites these
+ * headers, so unlike X-Forwarded-For a visitor cannot pre-fill them.
+ */
+function browserIp(request: NextRequest): string | null {
+  for (const name of ["cf-connecting-ip", "true-client-ip"]) {
+    const value = request.headers.get(name)?.trim();
+    if (value) return value;
+  }
+  return null;
+}
+
 type RouteContext = {
   params: Promise<{ path: string[] }>;
 };
@@ -16,6 +32,14 @@ async function proxyRequest(request: NextRequest, context: RouteContext) {
   for (const name of ["authorization", "content-type", "accept", "x-request-id"]) {
     const value = request.headers.get(name);
     if (value) headers.set(name, value);
+  }
+
+  if (PROXY_SHARED_SECRET) {
+    const ip = browserIp(request);
+    if (ip) {
+      headers.set("x-proxy-secret", PROXY_SHARED_SECRET);
+      headers.set("x-client-ip", ip);
+    }
   }
 
   try {

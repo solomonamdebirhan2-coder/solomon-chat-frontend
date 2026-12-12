@@ -2,11 +2,11 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, KeyboardEvent, useEffect, useState } from "react";
+import { FormEvent, KeyboardEvent, useCallback, useEffect, useState } from "react";
 import {
   AuthResponse, ChatMessage, Conversation, createConversation, deleteConversation,
   getConversations, getMessages, signIn, signUp, streamMessage,
-  exchangeOAuthCode, startOAuth,
+  exchangeOAuthCode, startOAuth, UnauthorizedError,
 } from "@/lib/api";
 
 type StoredSession = { token: string; email: string };
@@ -26,6 +26,43 @@ export default function Home() {
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [sending, setSending] = useState(false);
   const [chatError, setChatError] = useState("");
+
+  // One place that decides what an error means for the UI.
+  // A 401 means the token expired or is invalid, so we sign out and explain why.
+  // useCallback keeps the same function between renders, so effects can depend on it safely.
+  const logout = useCallback(() => {
+    localStorage.removeItem("solomon-chat-session");
+    setSession(null);
+    setConversations([]);
+    setActiveConversation(null);
+    setMessages([]);
+    setDraft("");
+    setChatError("");
+  }, []);
+
+  const handleError = useCallback((error: unknown, fallback: string) => {
+    if (error instanceof UnauthorizedError) {
+      logout();
+      setAuthError(error.message);
+      return;
+    }
+    setChatError(error instanceof Error ? error.message : fallback);
+  }, [logout]);
+
+  // Ctrl+K (Cmd+K on Mac) starts a new chat, matching the shortcut shown in the sidebar.
+  useEffect(() => {
+    function onKeyDown(event: globalThis.KeyboardEvent) {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setActiveConversation(null);
+        setMessages([]);
+        setDraft("");
+        setChatError("");
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -71,18 +108,10 @@ export default function Home() {
     setLoadingHistory(true);
     getConversations(session.token)
       .then((items) => { if (!cancelled) setConversations(items); })
-      .catch((error: Error) => {
-        if (!cancelled) {
-          setChatError(error.message);
-          if (error.message.toLowerCase().includes("token") || error.message.includes("401")) {
-            localStorage.removeItem("solomon-chat-session");
-            setSession(null);
-          }
-        }
-      })
+      .catch((error: unknown) => { if (!cancelled) handleError(error, "Could not load conversations."); })
       .finally(() => { if (!cancelled) setLoadingHistory(false); });
     return () => { cancelled = true; };
-  }, [session]);
+  }, [session, handleError]);
 
   useEffect(() => {
     if (!session || !activeConversation) {
@@ -93,10 +122,10 @@ export default function Home() {
     setLoadingHistory(true);
     getMessages(session.token, activeConversation)
       .then((items) => { if (!cancelled) setMessages(items); })
-      .catch((error: Error) => { if (!cancelled) setChatError(error.message); })
+      .catch((error: unknown) => { if (!cancelled) handleError(error, "Could not load messages."); })
       .finally(() => { if (!cancelled) setLoadingHistory(false); });
     return () => { cancelled = true; };
-  }, [session, activeConversation]);
+  }, [session, activeConversation, handleError]);
 
   async function handleAuth(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -120,16 +149,6 @@ export default function Home() {
     }
   }
 
-  function logout() {
-    localStorage.removeItem("solomon-chat-session");
-    setSession(null);
-    setConversations([]);
-    setActiveConversation(null);
-    setMessages([]);
-    setDraft("");
-    setChatError("");
-  }
-
   function newChat() {
     setActiveConversation(null);
     setMessages([]);
@@ -144,7 +163,7 @@ export default function Home() {
       setConversations((items) => items.filter((item) => item.id !== id));
       if (activeConversation === id) newChat();
     } catch (error) {
-      setChatError(error instanceof Error ? error.message : "Could not delete conversation.");
+      handleError(error, "Could not delete conversation.");
     }
   }
 
@@ -163,8 +182,8 @@ export default function Home() {
       { id: assistantId, role: "assistant", content: "", created_at: new Date().toISOString() },
     ]);
 
+    let conversationId = activeConversation;
     try {
-      let conversationId = activeConversation;
       if (!conversationId) {
         const title = content.length > 48 ? content.slice(0, 45) + "..." : content;
         const created = await createConversation(session.token, title || "New conversation");
@@ -181,8 +200,21 @@ export default function Home() {
       setMessages(savedMessages);
       setConversations(await getConversations(session.token));
     } catch (error) {
-      setChatError(error instanceof Error ? error.message : "The message could not be sent.");
-      setMessages((items) => items.filter((item) => item.id !== assistantId || item.content.length > 0));
+      handleError(error, "The message could not be sent.");
+      if (error instanceof UnauthorizedError) return;
+      // Don't leave an unsent message on screen looking as if it was saved:
+      // put the text back in the composer so the user can retry, and show
+      // only what the server actually stored.
+      setDraft(content);
+      if (conversationId) {
+        try {
+          setMessages(await getMessages(session.token, conversationId));
+        } catch {
+          setMessages((items) => items.filter((item) => item.id !== userId && item.id !== assistantId));
+        }
+      } else {
+        setMessages([]);
+      }
     } finally {
       setSending(false);
     }
@@ -254,7 +286,7 @@ export default function Home() {
         <a className="nav-item about-nav-link" href="/about"><span>i</span> About this project</a>
         <div className="sidebar-section">
           <p className="section-label">YOUR SPACE</p>
-          <button className="nav-item active"><span>#</span> Chats</button>
+          <div className="nav-item active" aria-current="page"><span>#</span> Chats</div>
         </div>
         <div className="history-section">
           <p className="section-label">RECENT CHATS</p>
@@ -267,7 +299,7 @@ export default function Home() {
                   <button className="history-item" onClick={() => setActiveConversation(conversation.id)}
                     title={conversation.title}>{conversation.title}</button>
                   <button className="delete-chat" onClick={() => void removeConversation(conversation.id)}
-                    aria-label={"Delete " + conversation.title} title="Delete conversation">Ã—</button>
+                    aria-label={"Delete " + conversation.title} title="Delete conversation">×</button>
                 </div>
               ))}
         </div>
@@ -278,7 +310,7 @@ export default function Home() {
           <div className="profile-row">
             <div className="avatar">S</div>
             <div className="profile-copy"><strong>My account</strong><span>{session.email}</span></div>
-            <button className="icon-button" onClick={logout} title="Sign out" aria-label="Sign out">â†ª</button>
+            <button className="icon-button" onClick={logout} title="Sign out" aria-label="Sign out">↪</button>
           </div>
         </div>
       </aside>
@@ -306,7 +338,7 @@ export default function Home() {
                   <button className="prompt-card" key={item.title} onClick={() => setDraft(item.prompt)}>
                     <span className="prompt-icon">{item.icon}</span>
                     <span><strong>{item.title}</strong><small>{item.prompt}</small></span>
-                    <span className="prompt-arrow">â†’</span>
+                    <span className="prompt-arrow">→</span>
                   </button>
                 ))}
               </div>
@@ -336,9 +368,9 @@ export default function Home() {
             <div className="composer-toolbar">
               <div className="composer-tools"><span className="tool-hint">{sending ? "Solomon AI is responding..." : "Connected to Solomon Chat API"}</span></div>
               <div className="send-area">
-                <span className="keyboard-hint">Enter to send Â· Shift + Enter for new line</span>
+                <span className="keyboard-hint">Enter to send · Shift + Enter for new line</span>
                 <button className="send-button" type="submit" disabled={!draft.trim() || sending}
-                  aria-label="Send message">{sending ? "â€¦" : "â†‘"}</button>
+                  aria-label="Send message">{sending ? "…" : "↑"}</button>
               </div>
             </div>
           </form>

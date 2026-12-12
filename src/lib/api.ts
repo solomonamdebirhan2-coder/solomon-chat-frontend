@@ -14,6 +14,14 @@ export type ChatMessage = {
 };
 
 const API_ROOT = "/api/backend";
+
+/** Thrown when the API rejects the token (expired or invalid), so the UI can sign the user out. */
+export class UnauthorizedError extends Error {
+  constructor(message = "Your session has expired. Please sign in again.") {
+    super(message);
+    this.name = "UnauthorizedError";
+  }
+}
 const AUTH_ORIGIN =
   process.env.NEXT_PUBLIC_AUTH_ORIGIN ?? "https://solomon-chat-api.onrender.com";
 
@@ -34,6 +42,7 @@ async function request<T>(
     cache: "no-store",
   });
 
+  if (response.status === 401 && token) throw new UnauthorizedError();
   if (!response.ok) {
     let message = `Request failed (${response.status})`;
     try {
@@ -120,6 +129,7 @@ export async function streamMessage(
     },
   );
 
+  if (response.status === 401) throw new UnauthorizedError();
   if (!response.ok) {
     let message = `Message failed (${response.status})`;
     try {
